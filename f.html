@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام إدارة وتصميم الشهادات المتعددة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --cert-width: 842px; --cert-height: 595px; }
+        body { background-color: #f1f5f9; font-family: 'Cairo', sans-serif; color: #334155; }
+        .tab-active { background-color: #1e3a8a; color: white; border-bottom: 3px solid #fbbf24; }
+        .tab-inactive { background-color: #f8fafc; color: #64748b; }
+        
+        .certificate-page {
+            width: var(--cert-width);
+            height: var(--cert-height);
+            background: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+            position: relative;
+            page-break-after: always;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+
+        .preview-viewport {
+            width: 100%;
+            height: 500px;
+            position: relative;
+            background: #cbd5e1;
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 20px;
+        }
+
+        #cert-wrapper { 
+            transform-origin: top center; 
+            transition: transform 0.2s ease-out;
+        }
+        
+        #bulk-export-container { position: absolute; left: -9999px; top: -9999px; }
+        .control-panel::-webkit-scrollbar { width: 4px; }
+        .control-panel::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        input[type=range] { accent-color: #1e3a8a; }
+    </style>
+</head>
+<body class="p-4">
+
+    <div class="max-w-[1500px] mx-auto">
+        <div class="flex items-center justify-between mb-6 bg-white p-4 rounded-xl shadow-sm border-r-4 border-blue-800">
+            <h1 class="text-xl font-bold text-blue-900">نظام الشهادات المتكامل (دورة / شكر / خبرة)</h1>
+            <div class="flex gap-2">
+                <button onclick="downloadBulkPDF()" class="bg-blue-800 hover:bg-blue-900 text-white px-6 py-2 rounded-lg font-bold text-sm shadow-md transition-all flex items-center gap-2">
+                    تصدير ملف PDF
+                </button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <div class="lg:col-span-5 space-y-4">
+                <div class="flex rounded-xl overflow-hidden shadow-sm border border-gray-200">
+                    <button onclick="switchTab('basic')" id="tab-basic" class="flex-1 py-3 text-sm font-bold transition tab-active">الأساسي</button>
+                    <button onclick="switchTab('texts')" id="tab-texts" class="flex-1 py-3 text-sm font-bold transition tab-inactive">تعديل النصوص</button>
+                    <button onclick="switchTab('appearance')" id="tab-appearance" class="flex-1 py-3 text-sm font-bold transition tab-inactive">المظهر والختم</button>
+                </div>
+
+                <!-- Tab: Basic -->
+                <div id="content-basic" class="control-panel space-y-4 bg-white p-5 rounded-xl border border-gray-200 max-h-[75vh] overflow-y-auto">
+                    <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                        <label class="block text-xs font-bold text-blue-800 mb-2">اختر نوع الشهادة</label>
+                        <select id="certTemplate" class="w-full p-2 border rounded-lg text-sm font-bold bg-white" onchange="applyTemplate()">
+                            <option value="course">شهادة دورة تدريبية</option>
+                            <option value="appreciation">شهادة شكر وتقدير</option>
+                            <option value="experience">شهادة خبرة عمل</option>
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">تاريخ اليوم</label>
+                            <input type="text" id="certDate" value="2024/05/20" class="w-full p-2 border rounded-lg text-sm" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">الجنس</label>
+                            <div class="flex gap-2 mt-2">
+                                <label class="text-xs flex items-center gap-1"><input type="radio" name="gender" value="الموظف /" checked onchange="updatePreview()"> ذكر</label>
+                                <label class="text-xs flex items-center gap-1"><input type="radio" name="gender" value="الموظفة /" onchange="updatePreview()"> أنثى</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="border-t pt-4">
+                        <label class="block text-xs font-bold text-gray-500 mb-2 uppercase font-bold">تحميل الشعارات</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="document.getElementById('logoR').click()" class="text-[10px] bg-gray-50 border p-2 rounded">تحميل شعار اليمين</button>
+                            <input type="file" id="logoR" class="hidden" onchange="handleImage(this, 'logoRight')">
+                            <button onclick="document.getElementById('logoL').click()" class="text-[10px] bg-gray-50 border p-2 rounded">تحميل شعار اليسار</button>
+                            <input type="file" id="logoL" class="hidden" onchange="handleImage(this, 'logoLeft')">
+                        </div>
+                    </div>
+
+                    <div class="bg-indigo-50 p-4 rounded-xl border border-indigo-100">
+                        <label class="text-xs font-bold text-indigo-800 block mb-2">قائمة الأسماء (كل اسم في سطر)</label>
+                        <textarea id="bulkNames" rows="4" class="w-full p-2 text-sm border rounded-lg outline-none" oninput="updatePreview()">محمد بن خالد العتيبي</textarea>
+                        <span id="nameCount" class="text-[10px] text-indigo-400">1 اسم</span>
+                    </div>
+                </div>
+
+                <!-- Tab: Texts -->
+                <div id="content-texts" class="hidden control-panel space-y-4 bg-white p-5 rounded-xl border border-gray-200 max-h-[75vh] overflow-y-auto">
+                    <div class="space-y-3">
+                        <div>
+                            <label class="text-xs font-bold text-gray-500">العنوان الرئيسي</label>
+                            <input type="text" id="titleTop" value="شهادة دورة تدريبية" class="w-full p-2 border rounded text-sm font-bold" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-gray-500">نص التقديم</label>
+                            <textarea id="introText" rows="2" class="w-full p-2 border rounded text-xs" oninput="updatePreview()">تتقدم شركة النصيبان للحراسات الأمنية بخالص الشكر لـ</textarea>
+                        </div>
+                        <div id="courseFields">
+                            <label class="text-xs font-bold text-gray-500">اسم الدورة / المسمى الوظيفي</label>
+                            <input type="text" id="courseName" value="الأمن الصناعي والمنشآت" class="w-full p-2 border rounded text-sm font-bold" oninput="updatePreview()">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="text-xs font-bold text-gray-500">عدد الساعات / المدة</label>
+                                <input type="text" id="courseHours" value="30 ساعة" class="w-full p-2 border rounded text-xs" oninput="updatePreview()">
+                            </div>
+                            <div>
+                                <label class="text-xs font-bold text-gray-500">التاريخ / الفترة</label>
+                                <input type="text" id="coursePeriod" value="لفترة شهر مايو 2024" class="w-full p-2 border rounded text-xs" oninput="updatePreview()">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-gray-500">نص المشاركة (يؤنث تلقائياً)</label>
+                            <input type="text" id="participationText" value="وذلك لحضور وإجتياز الدورة التدريبية بنجاح" class="w-full p-2 border rounded text-xs" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-gray-500">نص الختام (يؤنث تلقائياً)</label>
+                            <input type="text" id="closingText" value="مع تمنياتنا له بمزيد من التوفيق والنجاح،،" class="w-full p-2 border rounded text-xs" oninput="updatePreview()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Appearance & Seals -->
+                <div id="content-appearance" class="hidden control-panel space-y-4 bg-white p-5 rounded-xl border border-gray-200 max-h-[75vh] overflow-y-auto">
+                    <div class="space-y-4">
+                        
+                        <!-- إعدادات البرواز -->
+                        <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                            <label class="text-xs font-bold text-blue-800 block mb-3 uppercase">إعدادات برواز الشهادة</label>
+                            <div class="grid grid-cols-2 gap-3 mb-3">
+                                <div>
+                                    <label class="text-[10px] font-bold">لون الإطار</label>
+                                    <input type="color" id="borderColor" value="#1e3a8a" class="w-full h-8 rounded cursor-pointer" oninput="updatePreview()">
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-bold">لون الظل الداخلي</label>
+                                    <input type="color" id="innerBorderColor" value="#fbbf24" class="w-full h-8 rounded cursor-pointer" oninput="updatePreview()">
+                                </div>
+                            </div>
+                            <div class="space-y-2">
+                                <div>
+                                    <label class="text-[10px] font-bold">نمط الإطار</label>
+                                    <select id="borderStyle" class="w-full p-1 border rounded text-xs" onchange="updatePreview()">
+                                        <option value="solid">متصل (Solid)</option>
+                                        <option value="double">مزدوج (Double)</option>
+                                        <option value="dashed">مقطع (Dashed)</option>
+                                        <option value="dotted">منقط (Dotted)</option>
+                                        <option value="inset">محفور (Inset)</option>
+                                        <option value="ridge">بارز (Ridge)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-bold">سمك الإطار الرئيسي</label>
+                                    <input type="range" id="borderWidth" min="0" max="40" value="20" class="w-full" oninput="updatePreview()">
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-bold">سمك الإطار الداخلي</label>
+                                    <input type="range" id="innerBorderWidth" min="0" max="15" value="5" class="w-full" oninput="updatePreview()">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- إعدادات خلفية المنتصف (NEW) -->
+                        <div class="bg-green-50 p-3 rounded-lg border border-green-100">
+                            <label class="text-xs font-bold text-green-800 block mb-3 uppercase">خلفية منتصف الشهادة</label>
+                            <button onclick="document.getElementById('bgCenterFile').click()" class="w-full bg-white text-xs py-2 rounded border border-green-200 mb-3 hover:bg-green-100">إدراج صورة خلفية</button>
+                            <input type="file" id="bgCenterFile" class="hidden" onchange="handleImage(this, 'bgCenter')">
+                            <div class="space-y-2">
+                                <div>
+                                    <label class="text-[10px] font-bold">الشفافية (Opacity)</label>
+                                    <input type="range" id="bgOpacity" min="0" max="100" value="15" class="w-full" oninput="updatePreview()">
+                                </div>
+                                <div>
+                                    <label class="text-[10px] font-bold">الحجم (Size)</label>
+                                    <input type="range" id="bgSize" min="50" max="600" value="350" class="w-full" oninput="updatePreview()">
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="text-[10px] font-bold">إزاحة X</label>
+                                        <input type="range" id="bgX" min="-300" max="300" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] font-bold">إزاحة Y</label>
+                                        <input type="range" id="bgY" min="-200" max="200" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- إعدادات الشعارات -->
+                        <div class="bg-gray-50 p-3 rounded-lg border border-gray-200">
+                            <label class="text-xs font-bold text-gray-700 block mb-3 uppercase">إزاحة وحجم الشعارات</label>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="space-y-2 border-l pl-2">
+                                    <p class="text-[10px] font-bold text-blue-600">شعار اليمين</p>
+                                    <input type="range" id="logoRSize" min="40" max="250" value="85" class="w-full" oninput="updatePreview()">
+                                    <div class="grid grid-cols-2 gap-1">
+                                        <input type="range" id="logoRX" min="-100" max="100" value="0" class="w-full" oninput="updatePreview()">
+                                        <input type="range" id="logoRY" min="-100" max="100" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                </div>
+                                <div class="space-y-2">
+                                    <p class="text-[10px] font-bold text-blue-600">شعار اليسار</p>
+                                    <input type="range" id="logoLSize" min="40" max="250" value="85" class="w-full" oninput="updatePreview()">
+                                    <div class="grid grid-cols-2 gap-1">
+                                        <input type="range" id="logoLX" min="-100" max="100" value="0" class="w-full" oninput="updatePreview()">
+                                        <input type="range" id="logoLY" min="-100" max="100" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- التحكم بالختم -->
+                        <div class="bg-red-50 p-3 rounded-lg border border-red-100">
+                            <label class="text-xs font-bold text-red-800 block mb-3 uppercase">إعدادات الختم الرسمي</label>
+                            <button onclick="document.getElementById('stampFile').click()" class="bg-white text-xs px-3 py-1 rounded border mb-3 w-full">رفع الختم</button>
+                            <input type="file" id="stampFile" class="hidden" onchange="handleImage(this, 'stamp')">
+                            <div class="space-y-2">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="text-[10px] font-bold">إزاحة X</label>
+                                        <input type="range" id="stampX" min="-150" max="150" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                    <div>
+                                        <label class="text-[10px] font-bold">إزاحة Y</label>
+                                        <input type="range" id="stampY" min="-150" max="150" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- التحكم بالتوقيع -->
+                        <div class="bg-blue-50 p-3 rounded-lg border border-blue-100">
+                            <label class="text-xs font-bold text-blue-800 block mb-3 uppercase font-bold">توقيع المسؤول</label>
+                            <button onclick="document.getElementById('signatureFile').click()" class="w-full bg-white text-xs py-2 rounded border border-blue-200 mb-3 hover:bg-blue-100 transition">إرفاق التوقيع</button>
+                            <input type="file" id="signatureFile" class="hidden" onchange="handleImage(this, 'signature')">
+                            <div class="space-y-3">
+                                <div>
+                                    <label class="text-[10px] font-bold">حجم وإزاحة التوقيع</label>
+                                    <input type="range" id="sigSize" min="50" max="250" value="120" class="w-full" oninput="updatePreview()">
+                                    <div class="grid grid-cols-2 gap-2 mt-1">
+                                        <input type="range" id="sigX" min="-150" max="150" value="0" class="w-full" oninput="updatePreview()">
+                                        <input type="range" id="sigY" min="-150" max="150" value="0" class="w-full" oninput="updatePreview()">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="border-t pt-4">
+                            <label class="text-xs font-bold text-blue-800 block mb-2">بيانات الموقع أدناه</label>
+                            <input type="text" id="signerTitle" value="رئيس مجلس الإدارة" class="w-full p-2 border rounded text-xs mb-1" oninput="updatePreview()">
+                            <input type="text" id="signerName" value="د. عبد الرحمن بن محمد النصيبان" class="w-full p-2 border rounded text-sm font-bold" oninput="updatePreview()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- المعاينة -->
+            <div class="lg:col-span-7">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-200 sticky top-4">
+                    <div id="viewport" class="preview-viewport">
+                        <div id="cert-wrapper"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="bulk-export-container"></div>
+
+    <script>
+        let currentTab = 'basic';
+        let images = { logoRight: null, logoLeft: null, stamp: null, signature: null, bgCenter: null };
+
+        function applyTemplate() {
+            const type = document.getElementById('certTemplate').value;
+            const title = document.getElementById('titleTop');
+            const intro = document.getElementById('introText');
+            const part = document.getElementById('participationText');
+            const course = document.getElementById('courseName');
+            const hours = document.getElementById('courseHours');
+            const close = document.getElementById('closingText');
+
+            if (type === 'course') {
+                title.value = "شهادة دورة تدريبية";
+                intro.value = "تتقدم شركة النصيبان للحراسات الأمنية بخالص الشكر لـ";
+                part.value = "وذلك لحضور وإجتياز الدورة التدريبية بنجاح";
+                course.value = "الأمن الصناعي والمنشآت";
+                hours.value = "30 ساعة";
+                close.value = "مع تمنياتنا له بمزيد من التوفيق والنجاح،،";
+            } else if (type === 'appreciation') {
+                title.value = "شهادة شكر وتقدير";
+                intro.value = "تتقدم إدارة الشركة بوافر الشكر والتقدير لـ";
+                part.value = "نظير جهوده المتميزة وتفانيه في أداء مهام عمله";
+                course.value = "تميز الأداء الوظيفي";
+                hours.value = "لعام 2024";
+                close.value = "متمنين له دوام التوفيق والسداد،،";
+            } else if (type === 'experience') {
+                title.value = "شهادة خبرة";
+                intro.value = "تشهد شركة النصيبان للحراسات الأمنية بأن";
+                part.value = "قد عمل لدينا في وظيفة الموضحة أدناه بكل كفاءة";
+                course.value = "مشرف أمن منشآت";
+                hours.value = "مدة سنتين";
+                close.value = "وقد أعطي هذه الشهادة بناءً على طلبه دون أدنى مسؤولية،،";
+            }
+            updatePreview();
+        }
+
+        function switchTab(tab) {
+            document.getElementById(`content-${currentTab}`).classList.add('hidden');
+            document.getElementById(`tab-${currentTab}`).className = 'flex-1 py-3 text-sm font-bold transition tab-inactive';
+            currentTab = tab;
+            document.getElementById(`content-${tab}`).classList.remove('hidden');
+            document.getElementById(`tab-${tab}`).className = 'flex-1 py-3 text-sm font-bold transition tab-active';
+        }
+
+        function handleImage(input, key) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => { images[key] = e.target.result; updatePreview(); };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function getGenderInfo() {
+            const radios = document.getElementsByName('gender');
+            let val = "الموظف /";
+            for(let r of radios) if(r.checked) val = r.value;
+            return { label: val, isF: val.includes("الموظفة") };
+        }
+
+        function createCertificateHTML(name) {
+            const g = getGenderInfo();
+            let pText = document.getElementById('participationText').value;
+            let cText = document.getElementById('closingText').value;
+            
+            if (g.isF) {
+                pText = pText.replace("لحضور وإجتياز", "لحضورها وإجتيازها").replace("عمل لدينا", "عملت لدينا").replace("جهوده", "جهودها");
+                cText = cText.replace(/ له /g, " لها ").replace(/طلبه/g, "طلبها").replace("تمنياتنا له", "تمنياتنا لها");
+            } else {
+                pText = pText.replace("لحضورها وإجتيازها", "لحضور وإجتياز").replace("عملت لدينا", "عمل لدينا").replace("جهودها", "جهوده");
+                cText = cText.replace(/ لها /g, " له ").replace(/طلبها/g, "طلبه").replace("تمنياتنا لها", "تمنياتنا له");
+            }
+
+            const config = {
+                title: document.getElementById('titleTop').value,
+                intro: document.getElementById('introText').value,
+                p: pText,
+                course: document.getElementById('courseName').value,
+                h: document.getElementById('courseHours').value,
+                period: document.getElementById('coursePeriod').value,
+                close: cText,
+                sTitle: document.getElementById('signerTitle').value,
+                sName: document.getElementById('signerName').value,
+                date: document.getElementById('certDate').value,
+                // Border Config
+                bColor: document.getElementById('borderColor').value,
+                bStyle: document.getElementById('borderStyle').value,
+                bWidth: document.getElementById('borderWidth').value,
+                iBColor: document.getElementById('innerBorderColor').value,
+                iBWidth: document.getElementById('innerBorderWidth').value,
+                // Background Center Config
+                bgS: document.getElementById('bgSize').value,
+                bgO: document.getElementById('bgOpacity').value / 100,
+                bgX: document.getElementById('bgX').value,
+                bgY: document.getElementById('bgY').value,
+                // Stamp Config
+                stampX: document.getElementById('stampX').value,
+                stampY: document.getElementById('stampY').value,
+                // Signature Config
+                sigS: document.getElementById('sigSize').value,
+                sigX: document.getElementById('sigX').value,
+                sigY: document.getElementById('sigY').value,
+                // Logos Config
+                logoRS: document.getElementById('logoRSize').value,
+                logoRX: document.getElementById('logoRX').value,
+                logoRY: document.getElementById('logoRY').value,
+                logoLS: document.getElementById('logoLSize').value,
+                logoLX: document.getElementById('logoLX').value,
+                logoLY: document.getElementById('logoLY').value
+            };
+
+            return `
+                <div class="certificate-page" style="border: ${config.bWidth}px ${config.bStyle} ${config.bColor}; outline: ${config.iBWidth}px solid ${config.iBColor}; outline-offset: -${parseInt(config.bWidth) + 2}px;">
+                    
+                    <!-- العلامة المائية / خلفية المنتصف -->
+                    ${images.bgCenter ? `
+                        <div style="position:absolute; top:50%; left:50%; width:${config.bgS}px; height:${config.bgS}px; transform:translate(calc(-50% + ${config.bgX}px), calc(-50% + ${config.bgY}px)); opacity:${config.bgO}; z-index:0; pointer-events:none;">
+                            <img src="${images.bgCenter}" style="width:100%; height:100%; object-fit:contain;">
+                        </div>
+                    ` : ''}
+
+                    <!-- قسم الشعارات -->
+                    <div class="absolute w-full flex justify-between px-14 top-10" style="z-index:2;">
+                        <div style="width: ${config.logoRS}px; transform: translate(${config.logoRX}px, ${config.logoRY}px)">
+                            ${images.logoRight ? `<img src="${images.logoRight}">` : '<div class="h-10 border border-dashed border-gray-300 text-[8px] flex items-center justify-center p-2">شعار اليمين</div>'}
+                        </div>
+                        <div style="width: ${config.logoLS}px; transform: translate(${config.logoLX}px, ${config.logoLY}px)">
+                            ${images.logoLeft ? `<img src="${images.logoLeft}">` : '<div class="h-10 border border-dashed border-gray-300 text-[8px] flex items-center justify-center p-2">شعار اليسار</div>'}
+                        </div>
+                    </div>
+
+                    <div class="mt-24 text-center px-20 flex-grow" style="z-index:2;">
+                        <h1 class="text-4xl font-bold text-blue-900 mb-2">${config.title}</h1>
+                        <div class="w-24 h-1 bg-yellow-400 mx-auto mb-6"></div>
+                        <p class="text-lg text-gray-600 mb-1">${config.intro}</p>
+                        <h2 class="text-4xl font-bold text-blue-900 my-4">${g.label} ${name}</h2>
+                        <p class="text-md text-gray-500 mb-2">${config.p}</p>
+                        <div class="inline-block p-4 rounded-xl border-2 border-dashed border-blue-100 bg-white/50 backdrop-blur-[1px]">
+                            <p class="text-2xl font-bold text-blue-800">${config.course}</p>
+                            <p class="text-sm text-gray-400 font-bold mt-1">${config.h} | ${config.period}</p>
+                        </div>
+                        <p class="text-md italic text-gray-600 mt-6">${config.close}</p>
+                    </div>
+
+                    <div class="mb-14 w-full px-16 flex justify-between items-end relative" style="z-index:2;">
+                        <div class="text-center"><p class="text-xs text-gray-400">تاريخ الإصدار</p><p class="font-bold text-sm">${config.date}</p></div>
+                        <div class="relative flex flex-col items-center">
+                            
+                            <!-- طبقة التوقيع -->
+                            ${images.signature ? `
+                                <img src="${images.signature}" style="position:absolute; width:${config.sigS}px; bottom:35px; left:50%; transform: translate(calc(-50% + ${config.sigX}px), ${-config.sigY}px); z-index:4;">
+                            ` : ''}
+
+                            <!-- طبقة الختم -->
+                            ${images.stamp ? `
+                                <img src="${images.stamp}" style="position:absolute; width:130px; bottom:20px; left:50%; transform: translate(calc(-50% + ${config.stampX}px), ${-config.stampY}px); opacity:0.8; pointer-events:none; z-index:5;">
+                            ` : ''}
+
+                            <p class="text-sm font-bold text-blue-900 z-10">${config.sTitle}</p>
+                            <div class="w-40 h-[1px] bg-gray-200 my-2 z-10"></div>
+                            <p class="font-bold text-md z-10">${config.sName}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updatePreview() {
+            const bulkText = document.getElementById('bulkNames').value.trim();
+            const names = bulkText ? bulkText.split('\n') : ['الاسم هنا'];
+            document.getElementById('nameCount').innerText = `${names.length} اسم`;
+            
+            const wrapper = document.getElementById('cert-wrapper');
+            wrapper.innerHTML = createCertificateHTML(names[0].trim());
+            
+            const viewport = document.getElementById('viewport');
+            const scale = (viewport.offsetWidth - 40) / 842;
+            wrapper.style.transform = `scale(${scale})`;
+        }
+
+        async function downloadBulkPDF() {
+            const names = document.getElementById('bulkNames').value.trim().split('\n');
+            const container = document.getElementById('bulk-export-container');
+            container.innerHTML = '';
+            names.forEach(n => { if(n.trim()) container.innerHTML += createCertificateHTML(n.trim()); });
+            const opt = { margin: 0, filename: 'شهادات.pdf', html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'px', format: [842, 595], orientation: 'landscape' } };
+            await html2pdf().set(opt).from(container).save();
+            container.innerHTML = '';
+        }
+
+        window.addEventListener('resize', updatePreview);
+        window.onload = updatePreview;
+    </script>
+</body>
+</html>
