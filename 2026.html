@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>Hello, World!</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+      <h1 class="title">Hello World!</h1>
+      <p id="currentTime"></p>
+      <script src="script.js"></script>
+  </body>
+</html><!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الشهادات الاحترافي - محمي</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- المكتبات المطلوبة -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        :root { --cert-width: 3508px; --cert-height: 2480px; }
+        body { background-color: #f1f5f9; font-family: 'Cairo', sans-serif; color: #334155; }
+        .tab-active { background-color: #1e3a8a; color: white; border-bottom: 3px solid #fbbf24; }
+        .tab-inactive { background-color: #f8fafc; color: #64748b; }
+        
+        .certificate-page {
+            width: var(--cert-width);
+            height: var(--cert-height);
+            background: white;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-sizing: border-box;
+            position: relative;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+
+        .preview-viewport {
+            width: 100%; height: 550px;
+            position: relative; background: #cbd5e1;
+            border-radius: 16px; overflow: hidden;
+            display: flex; justify-content: center; align-items: flex-start; padding: 20px;
+        }
+
+        #cert-wrapper { transform-origin: top center; width: var(--cert-width); height: var(--cert-height); }
+        
+        #loader {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 9999;
+            flex-direction: column; align-items: center; justify-content: center; color: white;
+            backdrop-filter: blur(5px);
+        }
+        .spinner {
+            border: 5px solid rgba(255,255,255,0.1); border-radius: 50%;
+            border-top: 5px solid #fbbf24; width: 60px; height: 60px;
+            animation: spin 1s linear infinite; margin-bottom: 1.5rem;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        .control-group { background: #ffffff; padding: 14px; border-radius: 12px; border: 1px solid #e2e8f0; margin-bottom: 12px; position: relative; }
+        .control-label { font-size: 12px; font-weight: bold; color: #1e3a8a; display: block; margin-bottom: 8px; border-bottom: 1px solid #f1f5f9; padding-bottom: 4px; }
+        .custom-range { width: 100%; height: 6px; background: #e2e8f0; border-radius: 5px; appearance: none; outline: none; }
+        .custom-range::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; background: #1e3a8a; border-radius: 50%; cursor: pointer; }
+        .input-text { width: 100%; padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 12px; margin-bottom: 8px; outline-color: #1e3a8a; }
+        
+        .asset-control-grid { display: grid; grid-template-cols: 1fr 1fr; gap: 10px; margin-top: 8px; border-top: 1px dashed #eee; padding-top: 8px; }
+        .asset-control-item { display: flex; flex-direction: column; gap: 2px; }
+        .asset-control-item label { font-size: 9px; color: #64748b; }
+
+        .records-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+        .records-table th, .records-table td { border: 1px solid #e2e8f0; padding: 8px; text-align: right; }
+        .records-table th { background: #f8fafc; color: #1e3a8a; }
+
+        .locked-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8); backdrop-filter: blur(2px);
+            z-index: 50; display: flex; align-items: center; justify-content: center;
+            border-radius: 12px; cursor: pointer; transition: 0.3s;
+        }
+        .locked-overlay:hover { background: rgba(255,255,255,0.6); }
+        .hidden-locked { display: none !important; }
+    </style>
+</head>
+<body class="p-4 bg-slate-50">
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <p class="font-bold text-xl mb-2" id="loader-text">جاري المعالجة...</p>
+        <div class="w-64 h-2 bg-gray-700 rounded-full overflow-hidden">
+            <div id="loader-bar" class="h-full bg-yellow-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <!-- Password Modal -->
+    <div id="password-modal" class="hidden fixed inset-0 bg-black/60 z-[10000] flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl max-w-sm w-full text-center border-t-4 border-blue-900">
+            <div class="bg-blue-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 text-blue-900">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="currentColor" viewBox="0 0 16 16"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg>
+            </div>
+            <h2 class="text-xl font-bold text-blue-900 mb-2">منطقة محمية</h2>
+            <p class="text-gray-500 text-sm mb-6">يرجى إدخال كلمة المرور لفتح إمكانيات التعديل</p>
+            <input type="password" id="pw-input" class="w-full p-3 border-2 border-gray-100 rounded-xl mb-4 text-center text-lg focus:border-blue-900 outline-none" placeholder="كلمة المرور">
+            <div class="flex gap-2">
+                <button onclick="checkPassword()" class="flex-1 bg-blue-900 text-white py-3 rounded-xl font-bold hover:bg-blue-800 transition">دخول</button>
+                <button onclick="closePasswordModal()" class="flex-1 bg-gray-100 text-gray-600 py-3 rounded-xl font-bold hover:bg-gray-200 transition">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-[1700px] mx-auto">
+        <header class="flex flex-col md:flex-row items-center justify-between mb-6 bg-white p-5 rounded-2xl shadow-sm border-r-8 border-blue-900 gap-4">
+            <div>
+                <h1 class="text-xl font-bold text-blue-900">نظام إدارة الشهادات الذكي (فهد الزهراني)</h1>
+                <p class="text-[10px] text-gray-400">تخزين سحابي محلي | أرشفة تلقائية | إصلاح الباركود</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="lockSystem()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-xl font-bold text-[11px] flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg>
+                    قفل التعديل
+                </button>
+                <button onclick="downloadAs('png')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl font-bold text-[11px]">حفظ PNG</button>
+                <button onclick="downloadAs('jpeg')" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl font-bold text-[11px]">حفظ JPEG</button>
+                <button onclick="downloadBulkPDF()" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-xl font-bold text-[11px]">تصدير PDF</button>
+                <button onclick="downloadAllSeparately()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl font-bold text-[11px]">تنزيل ZIP</button>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-4 space-y-3 relative">
+                <div id="controls-lock" class="locked-overlay" onclick="openPasswordModal()">
+                    <div class="bg-white/90 p-4 rounded-2xl shadow-xl flex flex-col items-center gap-2 border border-blue-100">
+                         <div class="animate-bounce text-blue-900"><svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" fill="currentColor" viewBox="0 0 16 16"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg></div>
+                         <p class="font-bold text-blue-900 text-sm">اضغط لفك القفل والتعديل</p>
+                    </div>
+                </div>
+
+                <div class="flex p-1 bg-white rounded-xl shadow-sm border border-gray-100">
+                    <button onclick="switchTab('basic')" id="tab-basic" class="flex-1 py-2 text-[10px] font-bold rounded-lg transition tab-active">البيانات</button>
+                    <button onclick="switchTab('design')" id="tab-design" class="flex-1 py-2 text-[10px] font-bold rounded-lg transition tab-inactive">التصميم</button>
+                    <button onclick="switchTab('assets')" id="tab-assets" class="flex-1 py-2 text-[10px] font-bold rounded-lg transition tab-inactive">الوسائط</button>
+                    <button onclick="switchTab('records')" id="tab-records" class="flex-1 py-2 text-[10px] font-bold rounded-lg transition tab-inactive">السجلات</button>
+                </div>
+
+                <div id="tab-contents" class="max-h-[75vh] overflow-y-auto pr-1">
+                    <div id="content-basic" class="space-y-3">
+                        <div class="control-group">
+                            <label class="control-label">النموذج والبيانات</label>
+                            <select id="templateSelector" class="input-text bg-blue-50 font-bold" onchange="applyTemplate()">
+                                <option value="appreciation">شهادة شكر وتقدير</option>
+                                <option value="course">شهادة دورة تدريبية</option>
+                                <option value="experience" selected>شهادة خبرة</option>
+                            </select>
+                            <label class="text-[10px] text-gray-400">قائمة الأسماء (اسم في كل سطر)</label>
+                            <textarea id="bulkNames" rows="4" class="input-text" oninput="saveAllToStorage(); resetPreviewIndex(); updatePreview()">محمد بن خالد العتيبي
+سارة بنت أحمد السديري</textarea>
+                            <div class="flex gap-4 text-[10px]">
+                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="gender" value="male" checked onchange="toggleGenderTexts(); saveAllToStorage(); updatePreview()"> مذكر</label>
+                                <label class="flex items-center gap-1 cursor-pointer"><input type="radio" name="gender" value="female" onchange="toggleGenderTexts(); saveAllToStorage(); updatePreview()"> مؤنث</label>
+                            </div>
+                        </div>
+
+                        <div class="control-group">
+                            <label class="control-label">تخصيص النصوص</label>
+                            <input type="text" id="titleTop" class="input-text font-bold" placeholder="العنوان" oninput="saveAllToStorage(); updatePreview()">
+                            <textarea id="introText" rows="1" class="input-text" placeholder="المقدمة" oninput="saveAllToStorage(); updatePreview()"></textarea>
+                            <input type="text" id="courseName" class="input-text font-bold" placeholder="اسم الدورة/المناسبة" oninput="saveAllToStorage(); updatePreview()">
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="text" id="courseHours" class="input-text" placeholder="المدة/السنة" oninput="saveAllToStorage(); updatePreview()">
+                                <input type="text" id="coursePeriod" class="input-text" placeholder="الفترة/الشهر" oninput="saveAllToStorage(); updatePreview()">
+                            </div>
+                            <textarea id="participationText" rows="2" class="input-text" placeholder="نص المشاركة" oninput="saveAllToStorage(); updatePreview()"></textarea>
+                            <textarea id="closingText" rows="1" class="input-text" placeholder="الخاتمة" oninput="saveAllToStorage(); updatePreview()"></textarea>
+                        </div>
+                    </div>
+
+                    <div id="content-design" class="hidden space-y-3">
+                        <div class="control-group">
+                            <label class="control-label">تنسيق المحتوى</label>
+                            <div class="space-y-4">
+                                <div>
+                                    <div class="flex justify-between text-[10px]"><span>إزاحة المحتوى (Y)</span><span id="v-yOffset">650</span></div>
+                                    <input type="range" id="yOffset" min="100" max="1500" value="650" class="custom-range" oninput="saveAllToStorage(); updatePreview()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[10px]"><span>حجم خط الاسم</span><span id="v-nameSize">160</span></div>
+                                    <input type="range" id="nameSize" min="50" max="300" value="160" class="custom-range" oninput="saveAllToStorage(); updatePreview()">
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-[10px]"><span>لون النص الأساسي</span></div>
+                                    <input type="color" id="primaryColor" value="#1e3a8a" class="w-full h-8 cursor-pointer rounded-lg border-none" oninput="saveAllToStorage(); updatePreview()">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="content-assets" class="hidden space-y-3">
+                        <div class="control-group">
+                            <label class="control-label">الوسائط المتقدمة</label>
+                            <div class="space-y-4">
+                                <div class="p-3 border rounded bg-yellow-50 border-yellow-200">
+                                    <div class="text-[11px] font-bold mb-2">صورة الخلفية</div>
+                                    <input type="file" class="text-[10px] mb-2 w-full" onchange="handleImg(this, 'bgImg')">
+                                    <div class="asset-control-grid">
+                                        <div class="asset-control-item"><label>الحجم (%)</label><input type="range" id="bgImg_size" min="10" max="200" value="100" class="custom-range" oninput="saveAllToStorage(); updatePreview()"></div>
+                                        <div class="asset-control-item"><label>الشفافية</label><input type="range" id="bgImg_opacity" min="0" max="100" value="100" class="custom-range" oninput="saveAllToStorage(); updatePreview()"></div>
+                                    </div>
+                                </div>
+                                <div id="dynamic-assets-container" class="space-y-4"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="content-records" class="hidden space-y-3">
+                        <div class="control-group">
+                            <div class="flex justify-between items-center mb-2">
+                                <label class="control-label mb-0 border-none">أرشيف الشهادات</label>
+                                <div class="flex gap-1">
+                                    <button onclick="exportToExcel()" class="bg-green-600 text-white px-2 py-1 rounded text-[9px] font-bold">Excel</button>
+                                    <button onclick="clearAllRecords()" class="bg-red-500 text-white px-2 py-1 rounded text-[9px] font-bold">مسح الكل</button>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto max-h-[300px] border rounded-lg">
+                                <table class="records-table">
+                                    <thead>
+                                        <tr>
+                                            <th>الرقم</th>
+                                            <th>الموظف</th>
+                                            <th>الدورة</th>
+                                            <th>التاريخ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="recordsBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8">
+                <div class="bg-white p-4 rounded-2xl shadow-sm sticky top-4">
+                    <div class="flex items-center justify-between mb-4 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div class="flex items-center gap-2">
+                            <button onclick="prevCert()" class="bg-white border p-2 rounded-lg hover:bg-gray-50 disabled:opacity-30" id="btn-prev">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/></svg>
+                            </button>
+                            <span class="text-xs font-bold text-blue-900" id="preview-counter">شهادة 1 من 1</span>
+                            <button onclick="nextCert()" class="bg-white border p-2 rounded-lg hover:bg-gray-50 disabled:opacity-30" id="btn-next">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/></svg>
+                            </button>
+                        </div>
+                        <div class="text-[10px] text-gray-500 font-bold uppercase">المعاينة النهائية</div>
+                    </div>
+
+                    <div id="viewport" class="preview-viewport">
+                        <div id="cert-wrapper"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="bulk-export-container" style="position: absolute; left: -9999px; top: -9999px;"></div>
+
+    <script>
+        const MASTER_PASSWORD = "سارا";
+        let isSystemLocked = true;
+        let images = { logoR: null, logoL: null, stamp: null, signature: null, bgImg: null };
+        let currentPreviewIndex = 0;
+        let db;
+
+        const DB_NAME = 'FullCertificateStorage';
+        const DB_VERSION = 2;
+
+        const openDB = () => {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('records')) db.createObjectStore('records', { keyPath: 'id', autoIncrement: true });
+                    if (!db.objectStoreNames.contains('config')) db.createObjectStore('config', { keyPath: 'id' });
+                };
+                request.onsuccess = (e) => { db = e.target.result; resolve(db); };
+                request.onerror = (e) => reject(e);
+            });
+        };
+
+        function openPasswordModal() {
+            document.getElementById('password-modal').classList.remove('hidden');
+            document.getElementById('pw-input').focus();
+        }
+        function closePasswordModal() {
+            document.getElementById('password-modal').classList.add('hidden');
+            document.getElementById('pw-input').value = "";
+        }
+        function checkPassword() {
+            if (document.getElementById('pw-input').value === MASTER_PASSWORD) {
+                isSystemLocked = false;
+                document.getElementById('controls-lock').classList.add('hidden-locked');
+                closePasswordModal();
+            } else { alert("خطأ"); document.getElementById('pw-input').value = ""; }
+        }
+        function lockSystem() { isSystemLocked = true; document.getElementById('controls-lock').classList.remove('hidden-locked'); }
+
+        async function saveAllToStorage() {
+            if (!db || isSystemLocked) return;
+            const config = {
+                id: 'main_config',
+                inputs: {},
+                ranges: {},
+                gender: document.querySelector('input[name="gender"]:checked').value,
+                primaryColor: document.getElementById('primaryColor').value,
+                images: images 
+            };
+            document.querySelectorAll('.input-text').forEach(i => config.inputs[i.id] = i.value);
+            document.querySelectorAll('.custom-range').forEach(r => config.ranges[r.id] = r.value);
+            const tx = db.transaction(['config'], 'readwrite');
+            tx.objectStore('config').put(config);
+            document.querySelectorAll('.custom-range').forEach(r => {
+                const valSpan = document.getElementById('v-' + r.id);
+                if(valSpan) valSpan.innerText = r.value;
+            });
+        }
+
+        async function loadAllFromStorage() {
+            if (!db) return;
+            const tx = db.transaction(['config'], 'readonly');
+            const config = await new Promise(resolve => {
+                tx.objectStore('config').get('main_config').onsuccess = (e) => resolve(e.target.result);
+            });
+            if (!config) return;
+            if (config.images) images = config.images;
+            Object.keys(config.inputs || {}).forEach(id => { if (document.getElementById(id)) document.getElementById(id).value = config.inputs[id]; });
+            Object.keys(config.ranges || {}).forEach(id => { if (document.getElementById(id)) document.getElementById(id).value = config.ranges[id]; });
+            if (config.primaryColor) document.getElementById('primaryColor').value = config.primaryColor;
+            const genderRadio = document.querySelector(`input[name="gender"][value="${config.gender}"]`);
+            if (genderRadio) genderRadio.checked = true;
+        }
+
+        const addRecord = (record) => {
+            const tx = db.transaction(['records'], 'readwrite');
+            tx.objectStore('records').add({ ...record, timestamp: new Date().toLocaleString('ar-EG') });
+            tx.oncomplete = () => refreshRecords();
+        };
+
+        const refreshRecords = () => {
+            const tx = db.transaction(['records'], 'readonly');
+            tx.objectStore('records').getAll().onsuccess = (e) => {
+                document.getElementById('recordsBody').innerHTML = e.target.result.reverse().map(r => `
+                    <tr><td>${r.serial}</td><td class="font-bold">${r.name}</td><td>${r.course}</td><td class="text-[9px]">${r.timestamp}</td></tr>
+                `).join('');
+            };
+        };
+
+        const clearAllRecords = () => {
+            if(isSystemLocked) { openPasswordModal(); return; }
+            if(!confirm("مسح الكل؟")) return;
+            const tx = db.transaction(['records'], 'readwrite');
+            tx.objectStore('records').clear();
+            tx.oncomplete = () => refreshRecords();
+        };
+
+        const exportToExcel = () => {
+            const tx = db.transaction(['records'], 'readonly');
+            tx.objectStore('records').getAll().onsuccess = (e) => {
+                const data = e.target.result.map(r => ({ "الرقم": r.serial, "الموظف": r.name, "الدورة": r.course, "التاريخ": r.timestamp }));
+                XLSX.writeFile({ SheetNames: ["الأرشيف"], Sheets: { "الأرشيف": XLSX.utils.json_to_sheet(data) } }, "Archive.xlsx");
+            };
+        };
+
+        const assetConfigs = [
+            { id: 'logoR', label: 'الشعار الأيمن', color: 'slate' },
+            { id: 'logoL', label: 'الشعار الأيسر', color: 'slate' },
+            { id: 'stamp', label: 'الختم الرسمي', color: 'blue' },
+            { id: 'signature', label: 'التوقيع المختصر', color: 'emerald' }
+        ];
+
+        function renderAssetControls() {
+            document.getElementById('dynamic-assets-container').innerHTML = assetConfigs.map(a => `
+                <div class="p-3 border rounded bg-${a.color}-50 border-${a.color}-200">
+                    <div class="text-[11px] font-bold mb-2">${a.label}</div>
+                    <input type="file" class="text-[10px] mb-2 w-full" onchange="handleImg(this, '${a.id}')">
+                    <div class="asset-control-grid">
+                        <div class="asset-control-item"><label>الحجم</label><input type="range" id="${a.id}_size" min="50" max="1500" value="400" class="custom-range" oninput="saveAllToStorage(); updatePreview()"></div>
+                        <div class="asset-control-item"><label>الشفافية</label><input type="range" id="${a.id}_opacity" min="0" max="100" value="100" class="custom-range" oninput="saveAllToStorage(); updatePreview()"></div>
+                        <div class="asset-control-item"><label>إزاحة X</label><input type="range" id="${a.id}_x" min="-2000" max="2000" value="0" class="custom-range" oninput="saveAllToStorage(); updatePreview()"></div>
+                        <div class="asset-control-item"><label>إزاحة Y</label><input type="range" id="${a.id}_y" min="-2000" max="2000" value="0" class="custom-range" oninput="saveAllToStorage(); updatePreview()"></div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        const templates = {
+            appreciation: { title: "شهادة شكر وتقدير", intro: "تتقدم إدارة الشركة بوافر الشكر والتقدير لـ", course: "تميز الأداء الوظيفي", hours: "لعام 2024", period: "مايو 2024", participation: "نظير جهوده المتميزة وتفانيه في أداء مهام عمله", closing: "متمنين له دوام التوفيق والسداد." },
+            course: { title: "شهادة دورة تدريبية", intro: "تتقدم شركة النصبان للحراسات الأمنية بخالص الشكر لـ", course: "الأمن الصناعي والمنشآت", hours: "30 ساعة", period: "الفترة شهر مايو 2024", participation: "وذلك لحضور وإجتياز الدورة التدريبية بنجاح", closing: "مع تمنياتنا له بمزيد من التوفيق والنجاح" },
+            experience: { title: "شهادة خبرة", intro: "تشهد شركة النصبان للحراسات الأمنية بأن", course: "مشرف أمن منشآت", hours: "سنتين", period: "حتى تاريخه", participation: "قد عمل لدينا بكل كفاءة واقتدار خلال الفترة الموضحة", closing: "وقد أعطي هذه الشهادة بناءً على طلبه دون مسؤولية." }
+        };
+
+        function toggleGenderTexts() {
+            const gender = document.querySelector('input[name="gender"]:checked').value;
+            const tKey = document.getElementById('templateSelector').value;
+            const t = templates[tKey];
+            if (tKey === 'experience' && gender === 'female') {
+                document.getElementById('courseName').value = "مشرفة أمن منشآت";
+                document.getElementById('participationText').value = "قد عملت لدينا بكل كفاءة واقتدار خلال الفترة الموضحة";
+                document.getElementById('closingText').value = "وقد أعطيت هذه الشهادة بناءً على طلبها دون مسؤولية.";
+            } else {
+                document.getElementById('courseName').value = t.course;
+                document.getElementById('participationText').value = (gender === 'female') ? t.participation.replace(/جهوده|تفانيه|حضوره|إجتيازه/g, (m) => m === 'جهوده' ? 'جهودها' : m === 'تفانيه' ? 'تفانيها' : m === 'حضوره' ? 'حضورها' : 'إجتيازها') : t.participation;
+                document.getElementById('closingText').value = (gender === 'female') ? t.closing.replace("له", "لها") : t.closing;
+            }
+        }
+
+        function applyTemplate() {
+            const t = templates[document.getElementById('templateSelector').value];
+            document.getElementById('titleTop').value = t.title;
+            document.getElementById('introText').value = t.intro;
+            document.getElementById('courseHours').value = t.hours;
+            document.getElementById('coursePeriod').value = t.period;
+            toggleGenderTexts();
+            saveAllToStorage();
+            updatePreview();
+        }
+
+        function handleImg(input, key) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => { images[key] = e.target.result; saveAllToStorage(); updatePreview(); };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        // تحسين توليد الباركود ليكون قابلاً للانتظار
+        function generateQR(container, text) {
+            container.innerHTML = "";
+            return new Promise((resolve) => {
+                const qr = new QRCode(container, {
+                    text: text,
+                    width: 220,
+                    height: 220,
+                    colorDark: document.getElementById('primaryColor').value,
+                    colorLight: "#ffffff",
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+                // انتظار بسيط للتأكد من الرندرة
+                setTimeout(resolve, 300);
+            });
+        }
+
+        async function updatePreview() {
+            const names = document.getElementById('bulkNames').value.split('\n').filter(n => n.trim());
+            const wrapper = document.getElementById('cert-wrapper');
+            if (names.length > 0) {
+                if(currentPreviewIndex >= names.length) currentPreviewIndex = names.length - 1;
+                document.getElementById('preview-counter').innerText = `شهادة ${currentPreviewIndex + 1} من ${names.length}`;
+                document.getElementById('btn-prev').disabled = currentPreviewIndex === 0;
+                document.getElementById('btn-next').disabled = currentPreviewIndex === names.length - 1;
+                const serial = "N-SEC-" + (1001 + currentPreviewIndex);
+                wrapper.innerHTML = createHTML(names[currentPreviewIndex].trim(), serial);
+                await generateQR(wrapper.querySelector('.qr-container'), `Serial: ${serial}\nName: ${names[currentPreviewIndex].trim()}`);
+            }
+            wrapper.style.transform = `scale(${(document.getElementById('viewport').offsetWidth - 40) / 3508})`;
+        }
+
+        function createHTML(name, serial) {
+            const y = document.getElementById('yOffset').value;
+            const pColor = document.getElementById('primaryColor').value;
+            const val = (id) => parseFloat(document.getElementById(id)?.value || 0);
+            const assetStyle = (id) => `position: absolute; top: 50%; left: 50%; width: ${val(id+'_size')}px; opacity: ${val(id+'_opacity')/100}; transform: translate(calc(-50% + ${val(id+'_x')}px), calc(-50% + ${val(id+'_y')}px));`;
+
+            return `
+                <div class="certificate-page" style="border: 80px solid ${pColor}; outline: 24px solid #fbbf24; outline-offset: -94px;">
+                    ${images.bgImg ? `<img src="${images.bgImg}" style="position:absolute; width: ${val('bgImg_size')}%; opacity: ${val('bgImg_opacity')/100}; left: 50%; top: 50%; transform: translate(-50%, -50%);">` : ''}
+                    <div class="relative w-full h-full flex flex-col items-center z-10">
+                        <div style="position: absolute; top: 150px; right: 200px; width: ${val('logoR_size')}px; opacity: ${val('logoR_opacity')/100}; transform: translate(${val('logoR_x')}px, ${val('logoR_y')}px)">${images.logoR ? `<img src="${images.logoR}" style="width:100%">` : ''}</div>
+                        <div style="position: absolute; top: 150px; left: 200px; width: ${val('logoL_size')}px; opacity: ${val('logoL_opacity')/100}; transform: translate(${val('logoL_x')}px, ${val('logoL_y')}px)">${images.logoL ? `<img src="${images.logoL}" style="width:100%">` : ''}</div>
+                        <div style="margin-top: ${y}px" class="text-center w-full px-80">
+                            <h1 style="font-size: 140px; color: ${pColor}; font-weight: bold;">${document.getElementById('titleTop').value}</h1>
+                            <div style="width: 600px; height: 12px; background: #fbbf24; margin: 30px auto 60px auto; border-radius: 10px;"></div>
+                            <p style="font-size: 70px; color: #64748b;">${document.getElementById('introText').value}</p>
+                            <h2 style="font-size: ${document.getElementById('nameSize').value}px; color: ${pColor}; font-weight: bold; margin: 40px 0;">${name}</h2>
+                            <p style="font-size: 65px; color: #475569; line-height: 1.4;">${document.getElementById('participationText').value}</p>
+                            <div style="margin: 60px 0;">
+                                <p style="font-size: 90px; color: ${pColor}; font-weight: bold;">${document.getElementById('courseName').value}</p>
+                                <p style="font-size: 50px; color: #94a3b8;">${document.getElementById('courseHours').value} — ${document.getElementById('coursePeriod').value}</p>
+                            </div>
+                            <p style="font-size: 60px; color: ${pColor}; font-weight: bold;">${document.getElementById('closingText').value}</p>
+                        </div>
+                        <div class="absolute flex justify-between items-end" style="bottom: 200px; left: 200px; right: 200px; width: calc(100% - 400px);">
+                            <div>
+                                <div class="qr-container bg-white p-4 rounded-xl border inline-block"></div>
+                                <p style="font-size: 40px; color: #94a3b8; font-weight: bold; margin-top: 15px;">الرقم: <span style="color: ${pColor}">${serial}</span></p>
+                            </div>
+                            <div class="relative text-center" style="min-width: 800px">
+                                ${images.signature ? `<img src="${images.signature}" style="${assetStyle('signature')}; z-index: 5;">` : ''}
+                                ${images.stamp ? `<img src="${images.stamp}" style="${assetStyle('stamp')}; z-index: 10;">` : ''}
+                                <p style="font-size: 60px; color: ${pColor}; font-weight: bold;">رئيس مجلس الإدارة</p>
+                                <p style="font-size: 70px; color: #1e293b; font-weight: bold;">د. عبد الرحمن النصبان</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function downloadAs(format) {
+            const loader = document.getElementById('loader');
+            loader.style.display = 'flex';
+            // التأكد من رندرة الباركود قبل الالتقاط
+            await updatePreview(); 
+            await new Promise(r => setTimeout(r, 600));
+            const canvas = await html2canvas(document.querySelector('.certificate-page'), { scale: 1, useCORS: true, logging: false });
+            const name = document.getElementById('bulkNames').value.split('\n')[currentPreviewIndex];
+            const serial = "N-SEC-" + (1001 + currentPreviewIndex);
+            addRecord({ name: name.trim(), serial: serial, course: document.getElementById('courseName').value });
+            const link = document.createElement('a');
+            link.download = `Cert_${serial}.${format}`;
+            link.href = canvas.toDataURL(`image/${format === 'jpeg' ? 'jpeg' : 'png'}`, 0.95);
+            link.click();
+            loader.style.display = 'none';
+        }
+
+        async function downloadAllSeparately() {
+            const names = document.getElementById('bulkNames').value.split('\n').filter(n => n.trim());
+            const loader = document.getElementById('loader');
+            const bar = document.getElementById('loader-bar');
+            loader.style.display = 'flex';
+            const zip = new JSZip();
+            const tempDiv = document.createElement('div');
+            tempDiv.style.position = 'absolute'; tempDiv.style.left = '-9999px';
+            document.body.appendChild(tempDiv);
+            for(let i=0; i<names.length; i++) {
+                bar.style.width = Math.round(((i+1)/names.length)*100) + '%';
+                const serial = "N-SEC-"+(1001+i);
+                tempDiv.innerHTML = createHTML(names[i].trim(), serial);
+                await generateQR(tempDiv.querySelector('.qr-container'), serial);
+                const canvas = await html2canvas(tempDiv.querySelector('.certificate-page'), { scale: 1, useCORS: true });
+                zip.file(`${names[i].trim()}.png`, canvas.toDataURL('image/png').split(',')[1], {base64: true});
+                addRecord({ name: names[i].trim(), serial: serial, course: document.getElementById('courseName').value });
+            }
+            const content = await zip.generateAsync({type:"blob"});
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(content);
+            link.download = "Certificates.zip";
+            link.click();
+            document.body.removeChild(tempDiv);
+            loader.style.display = 'none';
+        }
+
+        async function downloadBulkPDF() {
+            const names = document.getElementById('bulkNames').value.split('\n').filter(n => n.trim());
+            const loader = document.getElementById('loader');
+            loader.style.display = 'flex';
+            const exportArea = document.getElementById('bulk-export-container');
+            exportArea.innerHTML = "";
+            for(let i=0; i<names.length; i++) {
+                const serial = "N-SEC-"+(1001+i);
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = createHTML(names[i].trim(), serial);
+                const page = tempDiv.firstElementChild;
+                exportArea.appendChild(page);
+                await generateQR(page.querySelector('.qr-container'), serial);
+                addRecord({ name: names[i].trim(), serial: serial, course: document.getElementById('courseName').value });
+            }
+            const opt = { margin: 0, filename: 'Certificates.pdf', image: { type: 'jpeg', quality: 0.95 }, html2canvas: { scale: 1, useCORS: true }, jsPDF: { unit: 'px', format: [3508, 2480], orientation: 'landscape' } };
+            await html2pdf().set(opt).from(exportArea).save();
+            loader.style.display = 'none';
+        }
+
+        function switchTab(t) {
+            ['basic', 'design', 'assets', 'records'].forEach(id => {
+                document.getElementById(`content-${id}`).classList.add('hidden');
+                document.getElementById(`tab-${id}`).className = 'flex-1 py-2 text-[10px] font-bold rounded-lg transition tab-inactive';
+            });
+            document.getElementById(`content-${t}`).classList.remove('hidden');
+            document.getElementById(`tab-${t}`).className = 'flex-1 py-2 text-[10px] font-bold rounded-lg transition tab-active';
+            if(t === 'records') refreshRecords();
+        }
+
+        function resetPreviewIndex() { currentPreviewIndex = 0; }
+        function prevCert() { if (currentPreviewIndex > 0) { currentPreviewIndex--; updatePreview(); } }
+        function nextCert() { if (currentPreviewIndex < document.getElementById('bulkNames').value.split('\n').filter(n => n.trim()).length - 1) { currentPreviewIndex++; updatePreview(); } }
+
+        window.onload = async () => {
+            await openDB();
+            renderAssetControls();
+            await loadAllFromStorage();
+            if(!document.getElementById('titleTop').value) applyTemplate();
+            updatePreview();
+        };
+    </script>
+</body>
+</html>
+
+```
