@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام ليلاس الإداري - النسخة الاحترافية</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- مكتبات التصدير -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Tajawal', sans-serif; 
+            scroll-behavior: smooth;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+        }
+        
+        /* حل مشكلة تقطع الحروف عند التصدير */
+        #exportArea * {
+            letter-spacing: 0 !important;
+            word-spacing: 0 !important;
+        }
+
+        .stat-card:hover { transform: translateY(-5px); transition: all 0.3s ease; }
+        .star-rating { cursor: pointer; transition: all 0.2s; }
+        .star-rating:hover { transform: scale(1.2); }
+        
+        .table-container::-webkit-scrollbar { height: 6px; }
+        .table-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        #exportArea {
+            padding: 2.5rem;
+            background: #ffffff;
+        }
+
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="bg-[#f1f5f9] min-h-screen text-slate-800 p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-10 gap-6 no-print">
+            <div class="flex items-center gap-4">
+                <div class="bg-indigo-600 p-4 rounded-[1.5rem] shadow-xl text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-3xl font-black text-slate-900 tracking-tight">نظام ليلاس <span class="text-indigo-600">الإداري</span></h1>
+                    <p class="text-slate-500 font-medium font-bold">إدارة وتحليل أداء الكادر البشري</p>
+                </div>
+            </div>
+            
+            <div class="flex flex-wrap gap-3 w-full md:w-auto">
+                <label class="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-white text-indigo-600 border-2 border-indigo-600 rounded-xl cursor-pointer hover:bg-indigo-50 transition-all font-bold shadow-sm">
+                    <span>رفع ملف البصمة</span>
+                    <input type="file" id="csvFileInput" accept=".csv" class="hidden">
+                </label>
+                <button id="screenshotBtn" style="display:none;" onclick="exportAsDashboardImage()" class="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition-all font-black shadow-lg">
+                    تصدير داشبورد (PNG)
+                </button>
+                <button id="downloadBtn" style="display:none;" class="flex-1 md:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl hover:bg-slate-800 transition-all font-black shadow-xl">
+                    حفظ ملف التفاصيل
+                </button>
+            </div>
+        </header>
+
+        <div id="dashboardContent" class="hidden space-y-8 animate-in fade-in duration-700">
+            
+            <!-- Dashboard Export Area -->
+            <div id="exportArea" class="rounded-[2.5rem] border border-slate-200 shadow-2xl overflow-hidden">
+                <div class="p-8 border-b border-slate-100 flex justify-between items-center bg-slate-50/30">
+                    <div>
+                        <h2 class="text-3xl font-black text-slate-800 mb-1">لوحة مراقبة الأداء المؤسسي</h2>
+                        <p class="text-indigo-600 font-bold" id="currentDateDisplay"></p>
+                    </div>
+                    <div class="text-left">
+                        <div class="text-2xl font-black text-slate-900">نظام ليلاس</div>
+                        <div class="text-xs text-slate-400 font-bold tracking-widest uppercase">Management & Analytics</div>
+                    </div>
+                </div>
+
+                <div class="p-10 space-y-12">
+                    <!-- Stats Grid -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-8">
+                        <div class="bg-indigo-600 p-6 rounded-[2rem] text-center shadow-lg shadow-indigo-100">
+                            <p class="text-indigo-100 text-[10px] font-bold mb-2 uppercase tracking-widest">إجمالي الموظفين</p>
+                            <span id="totalEmp" class="text-4xl font-black text-white">0</span>
+                        </div>
+                        <div class="bg-white border border-slate-100 p-6 rounded-[2rem] text-center shadow-sm">
+                            <p class="text-orange-500 text-[10px] font-bold mb-2 uppercase tracking-widest">ساعات التأخير</p>
+                            <span id="totalDelay" class="text-4xl font-black text-slate-800">0</span>
+                        </div>
+                        <div class="bg-white border border-slate-100 p-6 rounded-[2rem] text-center shadow-sm">
+                            <p class="text-rose-500 text-[10px] font-bold mb-2 uppercase tracking-widest">أيام الغياب</p>
+                            <span id="totalAbs" class="text-4xl font-black text-slate-800">0</span>
+                        </div>
+                        <div class="bg-emerald-600 p-6 rounded-[2rem] text-center shadow-lg shadow-emerald-100">
+                            <p class="text-emerald-100 text-[10px] font-bold mb-2 uppercase tracking-widest">متوسط الإنجاز</p>
+                            <span id="avgWork" class="text-4xl font-black text-white">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Charts Grid -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                        <!-- Top 5 Chart -->
+                        <div class="space-y-8">
+                            <div class="flex items-center gap-3 mb-2">
+                                <span class="bg-emerald-100 text-emerald-700 px-4 py-1 rounded-full text-xs font-black">TOP PERFORMERS</span>
+                                <h3 class="text-lg font-black text-slate-800 italic">الأعلى إنجازاً</h3>
+                            </div>
+                            <div id="topChartContainer" class="space-y-6"></div>
+                        </div>
+
+                        <!-- Bottom 5 Chart -->
+                        <div class="space-y-8">
+                            <div class="flex items-center gap-3 mb-2">
+                                <span class="bg-rose-100 text-rose-700 px-4 py-1 rounded-full text-xs font-black">NEED ATTENTION</span>
+                                <h3 class="text-lg font-black text-slate-800 italic">الأقل إنجازاً</h3>
+                            </div>
+                            <div id="bottomChartContainer" class="space-y-6"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Footer Image Info -->
+                <div class="px-10 py-6 bg-slate-50 border-t border-slate-100 flex justify-between items-center">
+                    <span class="text-xs font-bold text-slate-400">© جميع الحقوق محفوظة لـ نظام ليلاس الإداري</span>
+                    <span class="text-[10px] font-mono text-slate-300" id="timestamp"></span>
+                </div>
+            </div>
+
+            <!-- Management Table -->
+            <div class="bg-white rounded-[2.5rem] shadow-sm border border-slate-200 overflow-hidden no-print">
+                <div class="p-6 bg-slate-900 flex justify-between items-center">
+                    <h3 class="font-black text-white text-sm">سجل التفاصيل والتقييم اليدوي للموظفين</h3>
+                    <span class="text-slate-400 text-[10px]">نظام ليلاس - وحدة المتابعة</span>
+                </div>
+                <div class="table-container overflow-x-auto">
+                    <table class="w-full text-right border-collapse">
+                        <thead>
+                            <tr class="text-slate-400 text-[10px] font-black border-b border-slate-100 uppercase tracking-tighter">
+                                <th class="px-8 py-4">اسم الموظف</th>
+                                <th class="px-6 py-4 text-center">إحصائية الساعات</th>
+                                <th class="px-6 py-4 text-center">التقييم الفني</th>
+                                <th class="px-8 py-4">ملاحظات المدير</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employeeTableBody" class="divide-y divide-slate-50"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="emptyState" class="mt-10 text-center bg-white rounded-[3rem] border border-slate-200 p-20 shadow-sm">
+            <div class="mb-8 flex justify-center">
+                <div class="bg-indigo-600 p-8 rounded-full shadow-2xl shadow-indigo-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+                </div>
+            </div>
+            <h2 class="text-4xl font-black text-slate-900 mb-4 tracking-tighter">نظام ليلاس الإداري</h2>
+            <p class="text-slate-500 mb-10 max-w-sm mx-auto font-medium">قم برفع ملف البصمة للحصول على داشبورد الأداء المتكامل.</p>
+            <button onclick="document.getElementById('csvFileInput').click()" class="px-12 py-5 bg-indigo-600 text-white rounded-[2rem] font-black shadow-2xl shadow-indigo-200 transition-all hover:bg-indigo-700">ابدأ الآن وارفع الملف</button>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('csvFileInput');
+        const emptyState = document.getElementById('emptyState');
+        const dashboardContent = document.getElementById('dashboardContent');
+        const tableBody = document.getElementById('employeeTableBody');
+        const topChart = document.getElementById('topChartContainer');
+        const bottomChart = document.getElementById('bottomChartContainer');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const screenshotBtn = document.getElementById('screenshotBtn');
+
+        let employeesData = [];
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => processCSV(event.target.result);
+            reader.readAsText(file, 'UTF-8');
+        });
+
+        function processCSV(text) {
+            const lines = text.split(/\r?\n/);
+            const parsed = {};
+            let currentId = null;
+
+            lines.forEach(line => {
+                if (line.includes("رقم الموظف") || line.includes("المستوى2")) {
+                    const parts = line.replace(/"/g, '').split(/[\|,]/).map(p => p.trim()).filter(p => p);
+                    let idIdx = parts.findIndex(p => p.includes("رقم الموظف"));
+                    if (idIdx !== -1 && parts[idIdx + 1]) {
+                        currentId = parts[idIdx + 1];
+                        if (!parsed[currentId]) {
+                            parsed[currentId] = { id: currentId, name: parts[idIdx+2] || "غير معروف", work: 0, delay: 0, absent: 0, rating: 0, notes: "" };
+                        }
+                    }
+                }
+                const cols = line.split(',').map(c => c.replace(/"/g, '').trim());
+                if (/^\d+$/.test(cols[0]) && currentId) {
+                    parsed[currentId].work += parseFloat(cols[9]) || 0;
+                    parsed[currentId].absent += (cols[11] == "1") ? 1 : 0;
+                    parsed[currentId].delay += parseFloat(cols[12]) || 0;
+                }
+            });
+
+            employeesData = Object.values(parsed);
+            document.getElementById('currentDateDisplay').innerText = "بيانات شهر: " + new Date().toLocaleDateString('ar-SA', { month: 'long', year: 'numeric' });
+            document.getElementById('timestamp').innerText = "تم الإنشاء عبر ليلاس: " + new Date().toLocaleString('ar-SA');
+            renderDashboard();
+        }
+
+        function renderDashboard() {
+            emptyState.classList.add('hidden');
+            dashboardContent.classList.remove('hidden');
+            downloadBtn.style.display = 'flex';
+            screenshotBtn.style.display = 'flex';
+            tableBody.innerHTML = '';
+
+            const sorted = [...employeesData].sort((a,b) => b.work - a.work);
+            renderChart(topChart, sorted.slice(0, 5), 'bg-indigo-600', 'text-indigo-600');
+            renderChart(bottomChart, [...sorted].reverse().slice(0, 5), 'bg-rose-500', 'text-rose-500');
+
+            let td=0, ta=0, tw=0;
+            employeesData.forEach(emp => {
+                td += emp.delay; ta += emp.absent; tw += emp.work;
+                tableBody.innerHTML += `
+                    <tr class="hover:bg-slate-50 transition-all">
+                        <td class="px-8 py-5">
+                            <div class="font-black text-slate-800">${emp.name}</div>
+                            <div class="text-[9px] text-slate-400 font-mono tracking-widest uppercase">ID: ${emp.id}</div>
+                        </td>
+                        <td class="px-6 py-5 text-center">
+                            <div class="flex justify-center gap-3">
+                                <div class="bg-slate-50 px-3 py-1 rounded-lg border border-slate-100">
+                                    <p class="text-[8px] text-slate-400 font-bold uppercase">إنجاز</p>
+                                    <p class="text-sm font-black text-slate-900">${emp.work.toFixed(1)}</p>
+                                </div>
+                                <div class="bg-orange-50 px-3 py-1 rounded-lg border border-orange-100">
+                                    <p class="text-[8px] text-orange-400 font-bold uppercase">تأخير</p>
+                                    <p class="text-sm font-black text-orange-600">${emp.delay.toFixed(1)}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-6 py-5">
+                            <div class="flex justify-center gap-1" id="stars-${emp.id}">
+                                ${[1,2,3,4,5].map(s => `
+                                    <span onclick="setRating('${emp.id}', ${s})" class="star-rating text-2xl ${emp.rating >= s ? 'text-yellow-400' : 'text-slate-200'}">★</span>
+                                `).join('')}
+                            </div>
+                        </td>
+                        <td class="px-8 py-5">
+                            <input type="text" onchange="updateNote('${emp.id}', this.value)" value="${emp.notes}" placeholder="ملاحظة..." class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs outline-none focus:border-indigo-400 focus:bg-white transition-all">
+                        </td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('totalEmp').innerText = employeesData.length;
+            document.getElementById('totalDelay').innerText = td.toFixed(1);
+            document.getElementById('totalAbs').innerText = ta;
+            document.getElementById('avgWork').innerText = (tw / (employeesData.length || 1)).toFixed(1);
+        }
+
+        function renderChart(container, data, colorClass, textClass) {
+            container.innerHTML = '';
+            const max = Math.max(...employeesData.map(e => e.work)) || 1;
+            data.forEach(emp => {
+                const width = (emp.work / max * 100).toFixed(0);
+                container.innerHTML += `
+                    <div class="relative">
+                        <div class="flex justify-between font-black text-sm mb-3">
+                            <span class="text-slate-700">${emp.name}</span>
+                            <span class="${textClass} font-mono">${emp.work.toFixed(1)}h</span>
+                        </div>
+                        <div class="w-full bg-slate-100 h-4 rounded-full overflow-hidden shadow-inner border border-slate-50">
+                            <div class="h-full ${colorClass} rounded-full" style="width: ${width}%"></div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function setRating(id, val) {
+            const emp = employeesData.find(e => e.id === id);
+            if(emp) { emp.rating = val; renderDashboard(); }
+        }
+
+        function updateNote(id, val) {
+            const emp = employeesData.find(e => e.id === id);
+            if(emp) emp.notes = val;
+        }
+
+        async function exportAsDashboardImage() {
+            const area = document.getElementById('exportArea');
+            area.style.letterSpacing = "0px";
+            
+            const canvas = await html2canvas(area, { 
+                scale: 4, 
+                backgroundColor: '#ffffff',
+                useCORS: true,
+                logging: false,
+                allowTaint: true,
+                onclone: (clonedDoc) => {
+                    const clonedArea = clonedDoc.getElementById('exportArea');
+                    clonedArea.style.transform = "none";
+                    clonedArea.querySelectorAll('*').forEach(el => {
+                        el.style.fontFamily = "'Tajawal', sans-serif";
+                    });
+                }
+            });
+            
+            const link = document.createElement('a');
+            link.download = `ليلاس_داشبورد_${new Date().toLocaleDateString('ar-SA')}.png`;
+            link.href = canvas.toDataURL("image/png");
+            link.click();
+        }
+
+        downloadBtn.addEventListener('click', () => {
+            const header = "\ufeffالرقم,الاسم,ساعات العمل,التأخير,الغياب,التقييم,الملاحظات\n";
+            const rows = employeesData.map(e => `${e.id},${e.name},${e.work.toFixed(2)},${e.delay.toFixed(2)},${e.absent},${e.rating},"${e.notes}"`).join("\n");
+            const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = `تقرير_ليلاس_${new Date().toLocaleDateString('ar-SA')}.csv`;
+            link.click();
+        });
+    </script>
+</body>
+</html>
